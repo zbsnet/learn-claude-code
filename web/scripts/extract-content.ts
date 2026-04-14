@@ -102,8 +102,10 @@ function countLoc(lines: string[]): number {
 // Detect locale from subdirectory path
 // docs/en/s01-the-agent-loop.md -> "en"
 // docs/zh/s01-the-agent-loop.md -> "zh"
+// docs/zh-tw/s01-the-agent-loop.md -> "zh-tw"
 // docs/ja/s01-the-agent-loop.md -> "ja"
-function detectLocale(relPath: string): "en" | "zh" | "ja" {
+function detectLocale(relPath: string): "en" | "zh" | "zh-tw" | "ja" {
+  if (relPath.startsWith("zh-tw/") || relPath.startsWith("zh-tw\\")) return "zh-tw";
   if (relPath.startsWith("zh/") || relPath.startsWith("zh\\")) return "zh";
   if (relPath.startsWith("ja/") || relPath.startsWith("ja\\")) return "ja";
   return "en";
@@ -113,6 +115,14 @@ function detectLocale(relPath: string): "en" | "zh" | "ja" {
 function extractDocVersion(filename: string): string | null {
   const m = filename.match(/^(s\d+[a-c]?)-/);
   return m ? m[1] : null;
+}
+
+function isMainlineChapterVersion(version: string | null): boolean {
+  return version !== null && (LEARNING_PATH as readonly string[]).includes(version);
+}
+
+function slugFromFilename(filename: string): string {
+  return path.basename(filename, ".md");
 }
 
 // Main extraction
@@ -168,7 +178,7 @@ function main() {
       keyInsight: meta?.keyInsight ?? "",
       classes,
       functions,
-      layer: meta?.layer ?? "tools",
+      layer: meta?.layer ?? "core",
       source,
     });
   }
@@ -219,7 +229,7 @@ function main() {
   const docs: DocContent[] = [];
 
   if (fs.existsSync(DOCS_DIR)) {
-    const localeDirs = ["en", "zh", "ja"];
+    const localeDirs = ["en", "zh", "zh-tw", "ja"];
     let totalDocFiles = 0;
 
     for (const locale of localeDirs) {
@@ -234,18 +244,22 @@ function main() {
 
       for (const filename of docFiles) {
         const version = extractDocVersion(filename);
-        if (!version) {
-          console.warn(`  Skipping doc ${locale}/${filename}: could not determine version`);
-          continue;
-        }
-
+        const kind = isMainlineChapterVersion(version) ? "chapter" : "bridge";
         const filePath = path.join(localeDir, filename);
         const content = fs.readFileSync(filePath, "utf-8");
 
         const titleMatch = content.match(/^#\s+(.+)$/m);
         const title = titleMatch ? titleMatch[1] : filename;
 
-        docs.push({ version, locale: locale as "en" | "zh" | "ja", title, content });
+        docs.push({
+          version: kind === "chapter" ? version : null,
+          slug: slugFromFilename(filename),
+          locale: locale as "en" | "zh" | "zh-tw" | "ja",
+          title,
+          kind,
+          filename,
+          content,
+        });
       }
     }
 
